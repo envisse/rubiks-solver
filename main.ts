@@ -259,7 +259,7 @@ return [cp, co, ep, eo];
 const moveName = (m) => FACES[(m / 3) | 0] + ['', '2', "'"][m % 3];
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input', O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const ids = readdirSync(I).sort();
-let left = 3e7;
+let left = 2e7;
 ids.forEach((id, i) => {
 const cube = fromFacelets(readFileSync(`${I}/${id}/cube.txt`, 'utf8').trim());
 const mv = twoPhase(cube, left / (ids.length - i));
