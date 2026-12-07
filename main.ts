@@ -81,24 +81,28 @@ return n;
 }
 {
 let filled = set1(0, 0, 0), d = 0, last = 1;
-while (filled < N1) {
+const rb = new Int32Array(18), tbse = new Int32Array(18);
+while (filled < N1 && d < 9) {
 let n = 0; const v = d % 3, v1 = (d + 1) % 3;
-if (last < N1 / 10) {
-for (let i = 0; i < N1; i++) {
-if (get1(i) !== v) continue;
-const c = (i / NT) | 0, t = i - c * NT;
-for (let m = 0; m < 18; m++) {
-const c2 = clsMove[c * 18 + m], t2 = TMC[(m * 16 + clsSym[c * 18 + m]) * NT + t];
-if (get1(c2 * NT + t2) === 3) n += set1(c2, t2, v1);
-}
-}
-} else {
+const fwd = last * 18 < (N1 - filled) * 4;
 for (let c = 0; c < NC; c++) {
 const b = c * NT;
+for (let m = 0; m < 18; m++) { rb[m] = clsMove[c * 18 + m] * NT; tbse[m] = (m * 16 + clsSym[c * 18 + m]) * NT; }
 for (let t = 0; t < NT; t++) {
-if (get1(b + t) !== 3) continue;
+const i = b + t, byte = P1[i >> 2];
+if (fwd) {
+if (byte === 255 && (i & 3) === 0 && t + 3 < NT) { t += 3; continue; }
+if (((byte >> ((i & 3) << 1)) & 3) !== v) continue;
 for (let m = 0; m < 18; m++) {
-if (get1(clsMove[c * 18 + m] * NT + TMC[(m * 16 + clsSym[c * 18 + m]) * NT + t]) === v) { n += set1(c, t, v1); break; }
+const j = rb[m] + TMC[tbse[m] + t];
+if (((P1[j >> 2] >> ((j & 3) << 1)) & 3) === 3) n += set1(rb[m] / NT, j - rb[m], v1);
+}
+} else {
+if (byte !== 255 && (byte & 0x55 & (byte >> 1)) === 0 && (i & 3) === 0 && t + 3 < NT) { t += 3; continue; }
+if (((byte >> ((i & 3) << 1)) & 3) !== 3) continue;
+for (let m = 0; m < 18; m++) {
+const j = rb[m] + TMC[tbse[m] + t];
+if (((P1[j >> 2] >> ((j & 3) << 1)) & 3) === v) { n += set1(c, t, v1); break; }
 }
 }
 }
@@ -107,6 +111,7 @@ filled += n; d++; last = n;
 if (n === 0) break;
 }
 }
+for (let i = 0; i < P1.length; i++) { const b = P1[i]; P1[i] = b ^ ((b & (b >> 1) & 0x55) << 1); }
 const cpClass = new Int32Array(NP).fill(-1), cpSym = new Uint8Array(NP), cpRep = [], cpSelf = [];
 for (let i = 0; i < NP; i++) {
 if (cpClass[i] >= 0) continue;
@@ -118,15 +123,24 @@ cpSelf.push(l);
 const NCC = cpRep.length, PC = new Uint8Array(NCC * NT).fill(255);
 {
 const setc = (c, t, d) => { const b = c * NT; if (PC[b + t] !== 255) return 0; PC[b + t] = d; let n = 1; for (const s of cpSelf[c]) { const t2 = twistConj[t * 16 + s]; if (PC[b + t2] === 255) { PC[b + t2] = d; n++; } } return n; };
-let d = 0, n = setc(0, 0, 0);
+let d = 0, n = setc(0, 0, 0), filled = n; const NPC = NCC * NT;
 while (n) {
+const fwd = n * 18 < (NPC - filled) * 4;
 n = 0;
-for (let i = 0; i < NCC * NT; i++) {
-if (PC[i] !== d) continue;
-const c = (i / NT) | 0, t = i - c * NT, p = cpRep[c];
+for (let c = 0; c < NCC; c++) {
+const p = cpRep[c], b = c * NT;
+for (let t = 0; t < NT; t++) {
+const x = PC[b + t];
+if (fwd) {
+if (x !== d) continue;
 for (let m = 0; m < 18; m++) { const p2 = cpMove[p * 18 + m]; n += setc(cpClass[p2], twistConj[twistMove[t * 18 + m] * 16 + cpSym[p2]], d + 1); }
+} else {
+if (x !== 255) continue;
+for (let m = 0; m < 18; m++) { const p2 = cpMove[p * 18 + m]; if (PC[cpClass[p2] * NT + twistConj[twistMove[t * 18 + m] * 16 + cpSym[p2]]] === d) { n += setc(c, t, d + 1); break; } }
 }
-d++;
+}
+}
+filled += n; d++;
 }
 }
 const P2M = [0, 1, 2, 4, 7, 9, 10, 11, 13, 16];
@@ -151,9 +165,16 @@ if (fl === 0 && sl === 0 && tw === 0) return d;
 const v = get1(idx1(fl, sl, tw)), w = (v + 2) % 3;
 let m = 0;
 for (; m < 18; m++) { const f2 = flipMove[fl * 18 + m], s2 = sliceMove[sl * 18 + m], t2 = twistMove[tw * 18 + m]; if (get1(idx1(f2, s2, t2)) === w) { fl = f2; sl = s2; tw = t2; break; } }
+if (m === 18) return d + 10;
 d++;
 }
 }
+function bfsPair(ma, na, mb, nb) {
+const T = new Uint8Array(na * nb).fill(255); T[0] = 0; let d = 0, n = 1;
+while (n) { n = 0; for (let i = 0; i < na * nb; i++) if (T[i] === d) { const x = (i / nb) | 0, y = i - x * nb; for (let m = 0; m < 18; m++) { const j = ma[x * 18 + m] * nb + mb[y * 18 + m]; if (T[j] === 255) { T[j] = d + 1; n++; } } } d++; }
+return T;
+}
+const TS = bfsPair(twistMove, NT, sliceMove, NS), FS = bfsPair(flipMove, NF, sliceMove, NS);
 const S3 = S_URF3, S3i = mul(S3, S3);
 const AX = [ID, S3, S3i], AXI = [ID, S3i, S3];
 const MV = AX.map((S, k) => MOVES.map((M) => MOVES.findIndex((g) => eq(mul(mul(AXI[k], M), S), g))));
@@ -161,6 +182,7 @@ const MVR = MV.map((r) => { const o = []; r.forEach((g, M) => { o[g] = M; }); re
 const MX = [0, 1, 2].map((k) => [0, 1, 2].map((j) => new Uint8Array(MVR[k].map((M) => MV[(k + j) % 3][M]))));
 let nodes = 0, budget = 0, best = null, bestLen = 99, VW = null, XB = null, XC = null;
 const path = new Int8Array(40);
+const FM = new Int8Array(18).map((_, m) => (m / 3) | 0);
 const Af = new Int32Array(40), As = new Int32Array(40), At = new Int32Array(40), Ac = new Int32Array(40), Ah = new Int32Array(40);
 const Bf = new Int32Array(40), Bs = new Int32Array(40), Bt = new Int32Array(40), Bh = new Int32Array(40);
 const Cf = new Int32Array(40), Cs = new Int32Array(40), Ct = new Int32Array(40), Ch = new Int32Array(40);
@@ -194,22 +216,29 @@ const mx = bestLen - 1, h2 = Math.max(PCS[cp * 24 + sp], PES[ep * 24 + sp]);
 for (let b = d + h2; b <= mx; b++) { const r = p2(cp, ep, sp, d, b, d > 0 ? (path[d - 1] / 3) | 0 : -9); if (r >= 0) { record(r); break; } }
 return;
 }
-const e = d + 1, tb = bestLen - 1 - e, ha = Ah[d], hb = Bh[d], hc = Ch[d];
+const e = d + 1, tb = bestLen - 1 - e, ha = Ah[d];
+const af = Af[d] * 18, as = As[d] * 18, at = At[d] * 18, ac = Ac[d] * 18, bf = Bf[d] * 18, bs = Bs[d] * 18, bt = Bt[d] * 18, cf = Cf[d] * 18, cs = Cs[d] * 18, ct = Ct[d] * 18;
 for (let m = 0; m < 18; m++) {
-const f = (m / 3) | 0;
+const f = FM[m];
 if (f === last || f === last - 3) continue;
-const fl = flipMove[Af[d] * 18 + m], sl = sliceMove[As[d] * 18 + m], tw = twistMove[At[d] * 18 + m];
+const sl = sliceMove[as + m], tw = twistMove[at + m];
+const q1 = TS[tw * NS + sl];
+if (q1 >= rem) continue;
+const fl = flipMove[af + m];
+if (FS[fl * NS + sl] >= rem) continue;
+const cp = cpMove[ac + m];
+if (PCX(cp, tw) > tb) continue;
+const gb = XB[m], sb = sliceMove[bs + gb], tb2 = twistMove[bt + gb];
+if (TS[tb2 * NS + sb] > tb) continue;
+const fb = flipMove[bf + gb];
+if (FS[fb * NS + sb] > tb) continue;
+const gc = XC[m], sc = sliceMove[cs + gc], tc = twistMove[ct + gc];
+if (TS[tc * NS + sc] > tb) continue;
+const fc = flipMove[cf + gc];
+if (FS[fc * NS + sc] > tb) continue;
 const h = dec(ha, get1(idx1(fl, sl, tw)));
 if (h >= rem) continue;
-const cp = cpMove[Ac[d] * 18 + m];
-if (PCX(cp, tw) > tb) continue;
-const gb = XB[m], fb = flipMove[Bf[d] * 18 + gb], sb = sliceMove[Bs[d] * 18 + gb], tb2 = twistMove[Bt[d] * 18 + gb];
-const h2 = hb - 1 > tb ? 99 : dec(hb, get1(idx1(fb, sb, tb2)));
-if (h2 > tb) continue;
-const gc = XC[m], fc = flipMove[Cf[d] * 18 + gc], sc = sliceMove[Cs[d] * 18 + gc], tc = twistMove[Ct[d] * 18 + gc];
-const h3 = hc - 1 > tb ? 99 : dec(hc, get1(idx1(fc, sc, tc)));
-if (h3 > tb) continue;
-Af[e] = fl; As[e] = sl; At[e] = tw; Ac[e] = cp; Ah[e] = h; Bf[e] = fb; Bs[e] = sb; Bt[e] = tb2; Bh[e] = h2; Cf[e] = fc; Cs[e] = sc; Ct[e] = tc; Ch[e] = h3;
+Af[e] = fl; As[e] = sl; At[e] = tw; Ac[e] = cp; Ah[e] = h; Bf[e] = fb; Bs[e] = sb; Bt[e] = tb2; Cf[e] = fc; Cs[e] = sc; Ct[e] = tc;
 path[d] = m;
 p1(e, rem - 1, f);
 if ((nodes > budget && best) || d + rem >= bestLen) return;
@@ -224,7 +253,7 @@ const ax = [0, 1, 2].map((j) => mul(mul(AXI[(k + j) % 3], base), AX[(k + j) % 3]
 const co = ax.map((a) => [getFlip(a[3]), getSlice(a[2]), getTwist(a[1])]);
 views.push({ c: ax[0], k, inv: isInv, ax, co, h: co.map((x) => dist1(...x)), cp: permIdx(ax[0][0], 8) });
 }
-for (let d1 = 0; d1 < bestLen && (nodes <= budget || !best); d1++) {
+for (let d1 = 0; d1 < bestLen && bestLen > 14 && (nodes <= budget || !best); d1++) {
 for (const V of views) {
 if (V.h[0] > d1) continue;
 VW = V; XB = MX[V.k][1]; XC = MX[V.k][2];
@@ -259,7 +288,7 @@ return [cp, co, ep, eo];
 const moveName = (m) => FACES[(m / 3) | 0] + ['', '2', "'"][m % 3];
 const I = process.env.MAKEFUN_INPUT_DIR ?? '/input', O = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const ids = readdirSync(I).sort();
-let left = 2e7;
+let left = 3e7;
 ids.forEach((id, i) => {
 const cube = fromFacelets(readFileSync(`${I}/${id}/cube.txt`, 'utf8').trim());
 const mv = twoPhase(cube, left / (ids.length - i));
